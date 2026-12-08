@@ -30,6 +30,7 @@
 #define PM_RUNTIME_RESUME_WAIT_MIN_US  5000
 #define DEBUGFS_DIR_NAME "wcd_usbss"
 #define DEBUGFS_WCD_STANDBY_STATUS_FILE_NAME "standby_status"
+#define MG_BIAS_CURRENT 0xCF
 
 enum {
 	WCD_USBSS_AUDIO_MANUAL,
@@ -474,6 +475,7 @@ static bool wcd_usbss_is_in_reset_state(void)
 	int i = 0;
 	int rc = 0;
 	unsigned int read_val = 0;
+	uint32_t platform_id;
 
 	/* Check 1: Read WCD_USBSS_CPLDO_CTL2 */
 	rc = regmap_read(wcd_usbss_ctxt_->regmap, WCD_USBSS_CPLDO_CTL2, &read_val);
@@ -525,6 +527,16 @@ static bool wcd_usbss_is_in_reset_state(void)
 		}
 	}
 	mutex_unlock(&wcd_usbss_ctxt_->switch_update_lock);
+
+	/* MG comparator bias current to 1uA */
+	platform_id = get_hw_version_platform();
+	if (platform_id == HARDWARE_PROJECT_SHUNTIAN && wcd_usbss_ctxt_->usb_sbu_compliance) {
+		regmap_write(wcd_usbss_ctxt_->regmap, WCD_USBSS_MG1_BIAS, MG_BIAS_CURRENT & ~0x01);
+		regmap_write(wcd_usbss_ctxt_->regmap, WCD_USBSS_MG2_BIAS, MG_BIAS_CURRENT & ~0x01);
+	} else {
+		regmap_write(wcd_usbss_ctxt_->regmap, WCD_USBSS_MG1_BIAS, MG_BIAS_CURRENT);
+		regmap_write(wcd_usbss_ctxt_->regmap, WCD_USBSS_MG2_BIAS, MG_BIAS_CURRENT);
+	}
 
 done:
 	/* All checks passed, so a negative surge ESD event has not occurred */
@@ -1796,6 +1808,7 @@ static int wcd_usbss_probe(struct i2c_client *i2c)
 	int rc = 0, i;
 	unsigned int ver = 0;
 	uint32_t hw_country_ver;
+	uint32_t platform_id;
 
 	priv = devm_kzalloc(&i2c->dev, sizeof(*priv), GFP_KERNEL);
 	if (!priv)
@@ -1885,6 +1898,16 @@ static int wcd_usbss_probe(struct i2c_client *i2c)
 	regmap_update_bits(priv->regmap, WCD_USBSS_DISP_AUXM_THRESH, 0xE0, 0xE0);
 	regmap_update_bits(priv->regmap, WCD_USBSS_MG1_EN, 0x0C, 0x0C);
 	regmap_update_bits(priv->regmap, WCD_USBSS_MG2_EN, 0x0C, 0x0C);
+
+	/* MG comparator bias current to 1uA */
+	platform_id = get_hw_version_platform();
+	if (platform_id == HARDWARE_PROJECT_SHUNTIAN && priv->usb_sbu_compliance) {
+		regmap_write(priv->regmap, WCD_USBSS_MG1_BIAS, MG_BIAS_CURRENT & ~0x01);
+		regmap_write(priv->regmap, WCD_USBSS_MG2_BIAS, MG_BIAS_CURRENT & ~0x01);
+	} else {
+		regmap_write(priv->regmap, WCD_USBSS_MG1_BIAS, MG_BIAS_CURRENT);
+		regmap_write(priv->regmap, WCD_USBSS_MG2_BIAS, MG_BIAS_CURRENT);
+	}
 
 	regmap_read(priv->regmap, WCD_USBSS_CHIP_ID1, &ver);
 	if (ver == 0x1) { /* Harmonium 2.0 */

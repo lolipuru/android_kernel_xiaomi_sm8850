@@ -40,3 +40,9 @@ xiaomi_songyuan_config = {
     "CONFIG_LEDS_AW21024": "m",
     "CONFIG_ULTRA_AP_CTRL_INTR2": "y",
 }
+
+xiaomi_shuntian_config = {
+    # keep sorted
+    "CONFIG_FM_NTAG_I2C": "m",
+    "CONFIG_SIDE_FINGERPRINT": "y",
+}

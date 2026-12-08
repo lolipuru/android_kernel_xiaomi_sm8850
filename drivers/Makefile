@@ -40,6 +40,7 @@ obj-y += mfd/
 obj-y += misc/
 obj-y += mmc/host/
 obj-y += net/
+obj-y += ntag/
 obj-y += nvmem/
 obj-y += pci/controller/
 obj-y += perf/

@@ -11,9 +11,9 @@
 #include "xiaomi_keyboard.h"
 #include "xiaomi_keyboard_macro.h"
 
-extern inline struct xiaomi_keyboard_pdata *get_keyboard_pdata(void);
-extern inline struct xiaomi_touchpad_pdata *get_touchpad_pdata(void);
-extern inline struct xiaomi_keypad_pdata *get_keypad_pdata(void);
+extern struct xiaomi_keyboard_pdata *get_keyboard_pdata(void);
+extern struct xiaomi_touchpad_pdata *get_touchpad_pdata(void);
+extern struct xiaomi_keypad_pdata *get_keypad_pdata(void);
 
 /*********************
  * keypad event show *

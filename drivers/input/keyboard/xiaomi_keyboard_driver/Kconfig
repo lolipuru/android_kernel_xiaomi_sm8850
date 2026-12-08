@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+config KEYBOARD_XIAOMI_SHUNTIAN
+	tristate "Xiaomi keyboard driver for shuntian"
+	help
+	  Say Y or M here to build the base Xiaomi keyboard, keypad,
+	  touchpad, and evdev driver for shuntian.

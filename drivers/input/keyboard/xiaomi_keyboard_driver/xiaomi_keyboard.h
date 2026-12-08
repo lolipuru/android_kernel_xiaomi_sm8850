@@ -34,5 +34,8 @@ struct xiaomi_keyboard_pdata
     struct xiaomi_keypad_pdata keypad_pdata;
 };
 
+struct xiaomi_keyboard_pdata *get_keyboard_pdata(void);
+struct xiaomi_touchpad_pdata *get_touchpad_pdata(void);
+struct xiaomi_keypad_pdata *get_keypad_pdata(void);
 
 #endif

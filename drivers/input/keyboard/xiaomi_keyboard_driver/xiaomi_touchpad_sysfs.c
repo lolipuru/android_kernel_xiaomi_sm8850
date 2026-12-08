@@ -1,7 +1,7 @@
 #include "xiaomi_keyboard_macro.h"
 #include "xiaomi_touchpad_sysfs.h"
 
-extern inline struct xiaomi_touchpad_pdata *get_touchpad_pdata(void);
+extern struct xiaomi_touchpad_pdata *get_touchpad_pdata(void);
 
 static ssize_t edge_filter_param_show(struct device *dev, struct device_attribute *attr, char *buf)
 {

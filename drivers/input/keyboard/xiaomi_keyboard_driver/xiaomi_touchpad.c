@@ -2,7 +2,7 @@
 #include "xiaomi_touchpad.h"
 #include "xiaomi_touchpad_sysfs.h"
 
-extern inline struct xiaomi_touchpad_pdata *get_touchpad_pdata(void);
+extern struct xiaomi_touchpad_pdata *get_touchpad_pdata(void);
 
 const char param_list[][STRING_MAX_LENGTH] = {
     "touchpad,edge-area-left-min",

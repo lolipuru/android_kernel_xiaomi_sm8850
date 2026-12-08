@@ -28,6 +28,7 @@ obj-y += i2c/busses/
 obj-y += i3c/master/
 obj-y += iio/adc/
 obj-y += iio/dac/
+obj-y += input/keyboard/
 obj-y += input/misc/
 obj-y += input/touchscreen/
 obj-y += interconnect/

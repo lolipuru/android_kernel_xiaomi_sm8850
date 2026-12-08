@@ -8,12 +8,12 @@ struct file_operations keyboard_fops = {
     .owner = THIS_MODULE,
 };
 
-inline struct xiaomi_keyboard_pdata *get_keyboard_pdata(void)
+struct xiaomi_keyboard_pdata *get_keyboard_pdata(void)
 {
     return keyboard_pdata;
 }
 
-inline struct xiaomi_touchpad_pdata *get_touchpad_pdata(void)
+struct xiaomi_touchpad_pdata *get_touchpad_pdata(void)
 {
     if (IS_ERR_OR_NULL(keyboard_pdata))
     {
@@ -25,7 +25,7 @@ inline struct xiaomi_touchpad_pdata *get_touchpad_pdata(void)
     }
 }
 
-inline struct xiaomi_keypad_pdata *get_keypad_pdata(void)
+struct xiaomi_keypad_pdata *get_keypad_pdata(void)
 {
     if (IS_ERR_OR_NULL(keyboard_pdata))
     {
@@ -117,6 +117,8 @@ static void __exit xiaomi_keyboard_exit(void)
     xiaomi_keypad_deinit(&pdata->keypad_pdata);
     unregister_chrdev(keyboard_major, name);
     class_destroy(pdata->class);
+    kfree(pdata);
+    keyboard_pdata = NULL;
 }
 
 subsys_initcall(xiaomi_keyboard_init);

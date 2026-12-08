@@ -44,5 +44,7 @@ xiaomi_songyuan_config = {
 xiaomi_shuntian_config = {
     # keep sorted
     "CONFIG_FM_NTAG_I2C": "m",
+    "CONFIG_KEYBOARD_XIAOMI_SHUNTIAN": "m",
     "CONFIG_SIDE_FINGERPRINT": "y",
+    "CONFIG_XIAOMI_HALL_KEY": "m",
 }

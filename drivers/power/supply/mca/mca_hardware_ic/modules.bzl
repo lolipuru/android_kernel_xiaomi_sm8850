@@ -66,6 +66,26 @@ def register_modules(registry):
     )
 
     registry.register(
+        name = "drivers/power/supply/mca/mca_hardware_ic/wireless_ic/nuvolta_1677/nu1677_tx",
+        out = "nu1677_tx.ko",
+        config = "CONFIG_MCA_EXTERNAL_WIRELESS_NU1677",
+        srcs = [
+            # do not sort
+            "drivers/power/supply/mca/mca_hardware_ic/wireless_ic/nuvolta_1677/inc/fw_update_nu1677.h",
+            "drivers/power/supply/mca/mca_hardware_ic/wireless_ic/nuvolta_1677/inc/nuvolta_1677.h",
+            "drivers/power/supply/mca/mca_hardware_ic/wireless_ic/nuvolta_1677/nuvolta_1677.c",
+        ],
+        includes = ["drivers/power/supply/mca/include"],
+        deps = [
+            # do not sort
+            "drivers/power/supply/mca/mca_common/mca_log",
+            "drivers/power/supply/mca/mca_common/mca_parse_dts",
+            "drivers/power/supply/mca/mca_platform/mca_platform_wireless_class",
+            "drivers/power/supply/mca/mca_strategy/mca_strategy_class",
+        ],
+    )
+
+    registry.register(
         name = "drivers/power/supply/mca/mca_hardware_ic/wireless_ic/sc96281/sc96281_comp",
         out = "sc96281_comp.ko",
         config = "CONFIG_MCA_EXTERNAL_WIRELESS_SC96281",

@@ -34,6 +34,9 @@ config MCA_EXTERNAL_WIRELESS_SC96281
 config MCA_EXTERNAL_WIRELESS_NU1671
 	tristate "MCA Nuvolta NU1671 wireless charging IC support"
 
+config MCA_EXTERNAL_WIRELESS_NU1677
+	tristate "MCA Nuvolta NU1677 wireless TX charging IC support"
+
 config MCA_EXTERNAL_LOADSWITCH
 	tristate "MCA external load switch IC support"
 

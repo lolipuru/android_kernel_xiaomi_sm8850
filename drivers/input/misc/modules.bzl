@@ -1,7 +1,9 @@
 load(":drivers/input/misc/cs40l26_haptic/modules.bzl", register_cs40l26_haptic = "register_modules")
+load(":drivers/input/misc/mi_hall/modules.bzl", register_mi_hall = "register_modules")
 
 def register_modules(registry):
     register_cs40l26_haptic(registry)
+    register_mi_hall(registry)
     registry.register(
         name = "drivers/input/misc/pm8941-pwrkey",
         out = "pm8941-pwrkey.ko",

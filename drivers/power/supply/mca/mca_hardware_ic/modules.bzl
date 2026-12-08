@@ -92,6 +92,27 @@ def register_modules(registry):
     )
 
     registry.register(
+        name = "drivers/power/supply/mca/mca_hardware_ic/charge_pump_ic/sc8531/sc8531",
+        out = "sc8531.ko",
+        config = "CONFIG_MCA_EXTERNAL_CP_SC8531",
+        srcs = [
+            # do not sort
+            "drivers/power/supply/mca/mca_hardware_ic/charge_pump_ic/sc8531/inc/sc8531_reg.h",
+            "drivers/power/supply/mca/mca_hardware_ic/charge_pump_ic/sc8531/sc8531.c",
+        ],
+        includes = ["drivers/power/supply/mca/include"],
+        deps = [
+            # do not sort
+            "drivers/power/supply/mca/mca_common/mca_log",
+            "drivers/power/supply/mca/mca_platform/mca_platform_cp_class",
+            "drivers/power/supply/mca/mca_common/mca_charge_mievent",
+            "drivers/power/supply/mca/mca_common/mca_event",
+            "drivers/power/supply/mca/mca_common/mca_parse_dts",
+            "drivers/power/supply/mca/mca_common/mca_sysfs",
+        ],
+    )
+
+    registry.register(
         name = "drivers/power/supply/mca/mca_hardware_ic/charge_pump_ic/sc8541/sc8541",
         out = "sc8541.ko",
         config = "CONFIG_MCA_EXTERNAL_CP_SC8541",

@@ -22,6 +22,9 @@ config MCA_EXTERNAL_CP
 config MCA_EXTERNAL_CP_SC8541
 	tristate "MCA SC8541 charge pump IC support"
 
+config MCA_EXTERNAL_CP_SC8531
+	tristate "MCA SC8531 charge pump IC support"
+
 config MCA_EXTERNAL_WIRELESS
 	tristate "MCA external wireless charging IC support"
 

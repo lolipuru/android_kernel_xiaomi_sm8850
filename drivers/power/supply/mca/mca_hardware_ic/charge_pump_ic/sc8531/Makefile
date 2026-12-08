@@ -1,0 +1,1 @@
+obj-$(CONFIG_MCA_EXTERNAL_CP_SC8531)	+= sc8531.o

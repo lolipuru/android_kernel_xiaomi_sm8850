@@ -45,6 +45,7 @@ xiaomi_shuntian_config = {
     # keep sorted
     "CONFIG_FM_NTAG_I2C": "m",
     "CONFIG_KEYBOARD_XIAOMI_SHUNTIAN": "m",
+    "CONFIG_MCA_EXTERNAL_CP_SC8531": "m",
     "CONFIG_SIDE_FINGERPRINT": "y",
     "CONFIG_XIAOMI_HALL_KEY": "m",
     "CONFIG_XIAOMI_QMI_CLIENT_KERNEL_SHUNTIAN": "m",

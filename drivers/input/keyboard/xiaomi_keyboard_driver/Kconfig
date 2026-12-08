@@ -2,6 +2,7 @@
 
 config KEYBOARD_XIAOMI_SHUNTIAN
 	tristate "Xiaomi keyboard driver for shuntian"
+	depends on XIAOMI_QMI_CLIENT_KERNEL_SHUNTIAN && QCOM_PANEL_EVENT_NOTIFIER
 	help
-	  Say Y or M here to build the base Xiaomi keyboard, keypad,
-	  touchpad, and evdev driver for shuntian.
+	  Say Y or M here to build the Xiaomi keyboard, keypad, touchpad,
+	  HID, chardev, notifier, cache, and IPC driver for shuntian.

@@ -53,8 +53,10 @@ struct last_touchpad_event
     struct touchpad_event touchpad_event_buf[LAST_TOUCHPAD_EVENTS_MAX];
 };
 
-extern int xiaomi_keyboard_evdev_init(void);
-extern void xiaomi_keyboard_evdev_exit(void);
+struct xiaomi_keyboard_pdata;
+
+extern int xiaomi_keyboard_evdev_init(struct xiaomi_keyboard_pdata *pdata);
+extern void xiaomi_keyboard_evdev_exit(struct xiaomi_keyboard_pdata *pdata);
 
 extern const struct seq_operations last_keypad_events_seq_ops;
 

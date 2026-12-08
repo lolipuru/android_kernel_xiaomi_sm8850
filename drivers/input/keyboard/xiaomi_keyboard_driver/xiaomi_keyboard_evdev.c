@@ -549,29 +549,25 @@ static struct input_handler xiaomi_keyboard_input_handler = {
     .id_table	= xiaomi_keyboard_ids,
 };
 
-int xiaomi_keyboard_evdev_init(void)
+int xiaomi_keyboard_evdev_init(struct xiaomi_keyboard_pdata *pdata)
 {
-    struct xiaomi_keyboard_pdata *pdata = get_keyboard_pdata();
-
     if (IS_ERR_OR_NULL(pdata))
         return -EINVAL;
 
     spin_lock_init(&pdata->keypad_pdata.last_keypad_events_lock);
     spin_lock_init(&pdata->touchpad_pdata.last_touchpad_events_lock);
 
-    // pdata->keypad_pdata.last_keypad_events_proc =
-    //     proc_create_seq("last_keypad_events", 0644, NULL, &last_keypad_events_seq_ops);
+    pdata->keypad_pdata.last_keypad_events_proc =
+        proc_create_seq("last_keypad_events", 0644, NULL, &last_keypad_events_seq_ops);
 
-    // pdata->touchpad_pdata.last_touchpad_events_proc =
-    //     proc_create_seq("last_touchpad_events", 0644, NULL, &last_touchpad_events_seq_ops);
+    pdata->touchpad_pdata.last_touchpad_events_proc =
+        proc_create_seq("last_touchpad_events", 0644, NULL, &last_touchpad_events_seq_ops);
 
     return input_register_handler(&xiaomi_keyboard_input_handler);
 }
 
-void xiaomi_keyboard_evdev_exit(void)
+void xiaomi_keyboard_evdev_exit(struct xiaomi_keyboard_pdata *pdata)
 {
-    struct xiaomi_keyboard_pdata *pdata = get_keyboard_pdata();
-
     if (IS_ERR_OR_NULL(pdata))
     {
         MI_KB_ERR("pdata err!");

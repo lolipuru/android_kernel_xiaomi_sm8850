@@ -23,6 +23,9 @@
 #include <linux/input.h>
 #include <linux/rtc.h>
 #include <linux/types.h>
+#include <linux/ktime.h>
+#include <linux/spinlock.h>
+#include <linux/workqueue.h>
 #include "xiaomi_keyboard_evdev.h"
 
 
@@ -107,6 +110,7 @@ struct touchpad_slot
    bool slot_info_need_report;
    struct touchpad_point_hid_raw point;
    struct touchpad_point_hid_raw first_edge_point;
+   ktime_t down_time;
 };
 
 struct touchpad_edge_filter_param
@@ -144,12 +148,30 @@ struct xiaomi_touchpad_pdata
     struct spinlock last_touchpad_events_lock;
     struct proc_dir_entry  *last_touchpad_events_proc;
     struct last_touchpad_event last_touchpad_events;
+
+    struct device_node *of_node;
+    u16 pid;
+    u8 last_touchpad_buf[30];
+    int last_touchpad_len;
+    int touchpad_received;
+    struct delayed_work param_recover_work;
+    int param_recover_pending;
+    spinlock_t param_recover_lock;
+    spinlock_t touch_time_lock;
+    u64 total_touch_time_ms;
+    u64 stat_short_click;
+    u64 stat_long_click;
+    u64 stat_edge_shield;
+    spinlock_t stats_lock;
 };
 
 extern int xiaomi_touchpad_edge_filter_param_init(struct device_node *np);
+extern int xiaomi_touchpad_edge_filter_param_set(struct device_node *of_node, u16 pid);
+extern int xiaomi_touchpad_edge_filter_param_dynamic_change(struct device_node *of_node, u16 pid);
+extern void xiaomi_touchpoad_dynamic_set(const u8 *buf, size_t len);
 
 extern int xiaomi_touchpad_edge_filter(char *buf);
-extern int xiaomi_touchpad_init(struct class *class, dev_t dev_num, struct xiaomi_touchpad_pdata *touchpad_pdata);
+extern int xiaomi_touchpad_init(struct class *class, dev_t dev_num, struct device *parent_dev, struct xiaomi_touchpad_pdata *touchpad_pdata);
 extern void xiaomi_touchpad_deinit(struct xiaomi_touchpad_pdata *pdata);
 
 

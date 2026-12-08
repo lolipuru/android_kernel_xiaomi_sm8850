@@ -1,3 +1,4 @@
 # SPDX-License-Identifier: GPL-2.0-only
 
 source "$(KCONFIG_EXT_PREFIX)drivers/input/keyboard/xiaomi_keyboard_driver/Kconfig"
+source "$(KCONFIG_EXT_PREFIX)drivers/input/keyboard/xiaomi_qmi_client_kernel/Kconfig"

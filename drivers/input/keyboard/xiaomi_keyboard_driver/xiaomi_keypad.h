@@ -1,44 +1,44 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
 #ifndef _XIAOMI_KEYPAD_H_
 #define _XIAOMI_KEYPAD_H_
+
 #include <linux/device.h>
 #include <linux/init.h>
+#include <linux/input.h>
 #include <linux/kernel.h>
 #include <linux/module.h>
-#include <linux/wait.h>
-#include <linux/types.h>
-#include <linux/ioctl.h>
-#include <linux/miscdevice.h>
-#include <linux/proc_fs.h>
-#include <linux/uaccess.h>
-#include <linux/debugfs.h>
-#include <linux/device.h>
 #include <linux/of.h>
-#include <linux/of_address.h>
-#include <linux/of_device.h>
 #include <linux/platform_device.h>
-#include <linux/wait.h>
-#include <linux/poll.h>
-#include <linux/slab.h>
-#include <linux/input.h>
 #include <linux/rtc.h>
+#include <linux/slab.h>
+#include <linux/spinlock.h>
 #include <linux/types.h>
+
 #include "xiaomi_keyboard_evdev.h"
 
+struct xiaomi_keypad_pdata {
+	struct class *class;
+	dev_t dev_num;
+	struct device *dev;
+	struct attribute_group attrs;
 
-struct xiaomi_keypad_pdata
-{
-    struct class *class;
-    dev_t dev_num;
-    struct device *dev;
-    struct attribute_group attrs;
+	spinlock_t last_keypad_events_lock;
+	struct proc_dir_entry *last_keypad_events_proc;
+	struct last_keypad_event last_keypad_events;
 
-    struct spinlock last_keypad_events_lock;
-    struct proc_dir_entry  *last_keypad_events_proc;
-    struct last_keypad_event last_keypad_events;
-
+	u16 keyboard_status;
+	int hall_status;
+	int connected;
+	int keyboard_sleep;
+	char version_keyboard[5];
+	char version_touchpad[5];
+	int notify_status;
+	u16 notify_version;
 };
 
-extern int xiaomi_keypad_init(struct class *class, dev_t dev_num, struct xiaomi_keypad_pdata *keypad_pdata);
-extern void xiaomi_keypad_deinit(struct xiaomi_keypad_pdata *pdata);
+int xiaomi_keypad_init(struct class *class, dev_t dev_num,
+		       struct xiaomi_keypad_pdata *keypad_pdata);
+void xiaomi_keypad_deinit(struct xiaomi_keypad_pdata *pdata);
+void xiaomi_keypad_notify(int status, u16 version);
 
-#endif
+#endif /* _XIAOMI_KEYPAD_H_ */

@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+config XIAOMI_QMI_CLIENT_KERNEL_SHUNTIAN
+	tristate "Xiaomi QMI Client Kernel Driver for Shuntian"
+	depends on QCOM_QMI_HELPERS
+	help
+	  Say Y or M here to build the Xiaomi QMI client kernel driver
+	  used to exchange keyboard and touchpad data with the ADSP
+	  service on shuntian.

@@ -146,6 +146,22 @@ static ssize_t cdgain_robot_test_mode_show(struct device *dev, struct device_att
     return count;
 }
 
+static ssize_t touchpad_statistics_show(struct device *dev, struct device_attribute *attr, char *buf)
+{
+    struct xiaomi_touchpad_pdata *pdata = dev_get_drvdata(dev);
+    u64 short_click;
+    u64 long_click;
+    u64 edge_shield;
+
+    spin_lock(&pdata->stats_lock);
+    short_click = pdata->stat_short_click;
+    long_click = pdata->stat_long_click;
+    edge_shield = pdata->stat_edge_shield;
+    spin_unlock(&pdata->stats_lock);
+
+    return sprintf(buf, "%llu %llu %llu\n", short_click, long_click, edge_shield);
+}
+
 static DEVICE_ATTR(edge_filter_param, (S_IRUGO | S_IWUSR | S_IWGRP),
                    edge_filter_param_show, edge_filter_param_store);
 
@@ -155,11 +171,14 @@ static DEVICE_ATTR(edge_filter_enable, (S_IRUGO | S_IWUSR | S_IWGRP),
 static DEVICE_ATTR(cdgain_robot_test_mode, (S_IRUGO | S_IWUSR | S_IWGRP),
                    cdgain_robot_test_mode_show, cdgain_robot_test_mode_store);
 
+static DEVICE_ATTR(touchpad_statistics, S_IRUGO, touchpad_statistics_show, NULL);
+
 
 static struct attribute *touchpad_attr_group[] = {
     &dev_attr_edge_filter_param.attr,
     &dev_attr_edge_filter_enable.attr,
     &dev_attr_cdgain_robot_test_mode.attr,
+    &dev_attr_touchpad_statistics.attr,
     NULL,
 };
 

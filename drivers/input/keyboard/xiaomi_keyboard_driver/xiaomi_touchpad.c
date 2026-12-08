@@ -98,9 +98,205 @@ out:
 EXPORT_SYMBOL_GPL(xiaomi_touchpad_edge_filter_param_init);
 
 
-int xiaomi_touchpad_init(struct class *class, dev_t dev_num, struct xiaomi_touchpad_pdata *pdata)
+static int touchpad_edge_filter_param_store(struct device_node *np,
+					    struct touchpad_edge_filter_param *param)
+{
+    int i;
+    u32 value = 0;
+
+    MI_KB_LOG("touchpad_edge_filter_param_store");
+    for (i = 0; i < param_list_string_count; i++)
+    {
+        if (of_property_read_u32(np, param_list[i], &value) == 0)
+        {
+            *((u32 *)param + i) = value;
+        }
+        else
+        {
+            MI_KB_ERR("Failed to read %s from device tree\n", param_list[i]);
+            return -EINVAL;
+        }
+    }
+
+    return 0;
+}
+
+int xiaomi_touchpad_edge_filter_param_set(struct device_node *of_node, u16 pid)
+{
+    struct xiaomi_touchpad_pdata *pdata = get_touchpad_pdata();
+    struct device_node *configs_node;
+    struct device_node *child;
+    char tp_config_name[20] = {0};
+    int ret = 0;
+
+    if (IS_ERR_OR_NULL(pdata))
+    {
+        MI_KB_ERR("pdata ERROR");
+        return -ENODEV;
+    }
+
+    if (IS_ERR_OR_NULL(of_node))
+    {
+        MI_KB_ERR("of_node ERROR");
+        return -EINVAL;
+    }
+
+    mutex_lock(&pdata->edge_filter_mutex);
+
+    configs_node = of_get_child_by_name(of_node, "touchpad-configs");
+    if (IS_ERR_OR_NULL(configs_node))
+    {
+        MI_KB_ERR("touchpad-configs not found");
+        goto out_unlock;
+    }
+
+    snprintf(tp_config_name, sizeof(tp_config_name), "pid_%x", (s16)pid);
+    MI_KB_LOG("tp_config_name: %s", tp_config_name);
+
+    for_each_child_of_node(configs_node, child)
+    {
+        if (of_device_is_compatible(child, tp_config_name))
+            ret = touchpad_edge_filter_param_store(child, &pdata->edge_filter_param);
+    }
+
+    of_node_put(configs_node);
+    pdata->edge_filter_enable = true;
+
+out_unlock:
+    mutex_unlock(&pdata->edge_filter_mutex);
+    return ret;
+}
+EXPORT_SYMBOL_GPL(xiaomi_touchpad_edge_filter_param_set);
+
+int xiaomi_touchpad_edge_filter_param_dynamic_change(struct device_node *of_node, u16 pid)
+{
+    struct xiaomi_touchpad_pdata *pdata = get_touchpad_pdata();
+    struct device_node *configs_node;
+    struct device_node *child;
+    char tp_config_name[20] = {0};
+    int ret = 0;
+
+    if (IS_ERR_OR_NULL(pdata))
+    {
+        MI_KB_ERR("pdata ERROR");
+        return -ENODEV;
+    }
+
+    if (IS_ERR_OR_NULL(of_node))
+    {
+        MI_KB_ERR("of_node ERROR");
+        return -EINVAL;
+    }
+
+    mutex_lock(&pdata->edge_filter_mutex);
+
+    configs_node = of_get_child_by_name(of_node, "touchpad-configs");
+    if (IS_ERR_OR_NULL(configs_node))
+    {
+        MI_KB_ERR("touchpad-configs not found");
+        goto out_unlock;
+    }
+
+    snprintf(tp_config_name, sizeof(tp_config_name), "pid_%x_extend", (s16)pid);
+    MI_KB_LOG("tp_config_name: %s", tp_config_name);
+
+    for_each_child_of_node(configs_node, child)
+    {
+        if (of_device_is_compatible(child, tp_config_name))
+            ret = touchpad_edge_filter_param_store(child, &pdata->edge_filter_param);
+    }
+
+    of_node_put(configs_node);
+    pdata->edge_filter_enable = true;
+
+out_unlock:
+    mutex_unlock(&pdata->edge_filter_mutex);
+    return ret;
+}
+
+static void touchpad_edge_filter_param_recover(struct work_struct *work)
+{
+    struct xiaomi_touchpad_pdata *pdata = get_touchpad_pdata();
+
+    if (IS_ERR_OR_NULL(pdata))
+        return;
+
+    if (xiaomi_touchpad_edge_filter_param_set(pdata->of_node, pdata->pid))
+        MI_KB_ERR("xiaomi_touchpad_edge_filter_param_set fail!");
+
+    pdata->param_recover_pending = 0;
+}
+
+void xiaomi_touchpoad_dynamic_set(const u8 *buf, size_t len)
+{
+    struct xiaomi_touchpad_pdata *pdata = get_touchpad_pdata();
+    u8 mod;
+    size_t max_i;
+    size_t i;
+    bool all_zero = true;
+    int key_state = 0;
+
+    if (IS_ERR_OR_NULL(pdata) || !buf)
+        return;
+
+    mod = buf[1];
+    max_i = min_t(size_t, len, 8);
+
+    if (len >= 3)
+    {
+        for (i = 2; i < max_i; i++)
+        {
+            if (buf[i] != 0)
+            {
+                all_zero = false;
+                if ((buf[i] & ~0x02) == 0x29)
+                    key_state = 2;
+                else if (key_state != 1)
+                    key_state = 1;
+            }
+        }
+    }
+
+    if ((mod == 0x00 || mod == 0x02 || mod == 0x20) && key_state == 1)
+    {
+        xiaomi_touchpad_edge_filter_param_dynamic_change(pdata->of_node, pdata->pid);
+
+        spin_lock(&pdata->param_recover_lock);
+        if (pdata->param_recover_pending)
+        {
+            if (!timer_pending(&pdata->param_recover_work.timer))
+                MI_KB_ERR("timer_pending IS FALSE");
+            else if (cancel_delayed_work(&pdata->param_recover_work))
+                pdata->param_recover_pending = 0;
+        }
+
+        if (queue_delayed_work(system_wq, &pdata->param_recover_work, 140))
+            pdata->param_recover_pending = 1;
+        else
+            MI_KB_ERR("schedule_delayed_work failed");
+
+        spin_unlock(&pdata->param_recover_lock);
+    }
+    else if (mod == 0x00 && all_zero)
+    {
+        MI_KB_LOG("release limit NOW!\n");
+        xiaomi_touchpad_edge_filter_param_set(pdata->of_node, pdata->pid);
+    }
+}
+
+int xiaomi_touchpad_init(struct class *class, dev_t dev_num, struct device *parent_dev, struct xiaomi_touchpad_pdata *pdata)
 {
     int ret = 0;
+
+    if (IS_ERR_OR_NULL(parent_dev) || IS_ERR_OR_NULL(parent_dev->of_node))
+        return -ENODEV;
+
+    pdata->of_node = parent_dev->of_node;
+    pdata->pid = 0x1294;
+    INIT_DELAYED_WORK(&pdata->param_recover_work, touchpad_edge_filter_param_recover);
+    spin_lock_init(&pdata->param_recover_lock);
+    spin_lock_init(&pdata->touch_time_lock);
+    spin_lock_init(&pdata->stats_lock);
 
     pdata->class = class;
     pdata->dev_num = dev_num;
@@ -119,12 +315,16 @@ int xiaomi_touchpad_init(struct class *class, dev_t dev_num, struct xiaomi_touch
     }
 
     mutex_init(&pdata->edge_filter_mutex);
+    pdata->total_touch_time_ms = 0;
+    pdata->param_recover_pending = 0;
+    pdata->stat_short_click = 0;
+    pdata->stat_long_click = 0;
+    pdata->stat_edge_shield = 0;
 
     MI_KB_LOG("xiaomi_touchpad_init success!");
 
     return 0;
 
-    xiaomi_touchpad_sysfs_deinit(pdata);
 err_xiaomi_touchpad_sysfs_init:
     device_destroy(pdata->class, pdata->dev_num);
 err_touchpad_create:
@@ -133,6 +333,7 @@ err_touchpad_create:
 
 void xiaomi_touchpad_deinit(struct xiaomi_touchpad_pdata *pdata)
 {
+    cancel_delayed_work_sync(&pdata->param_recover_work);
     xiaomi_touchpad_sysfs_deinit(pdata);
     device_destroy(pdata->class, pdata->dev_num);
 
@@ -359,6 +560,8 @@ int xiaomi_touchpad_edge_filter(char *buf)
             if (slots[slot_index].point_state != POINT_STATE_INIT)
                 MI_KB_DEBUG("slot: %d, point_state: %s",
                     slot_index, string_point_state[slots[slot_index].point_state]);
+            if (slots[slot_index].point_state == POINT_STATE_DOWN)
+                slots[slot_index].down_time = ktime_get();
 
             break;
         case POINT_STATE_DOWN:
@@ -387,6 +590,8 @@ int xiaomi_touchpad_edge_filter(char *buf)
             if (slots[slot_index].point_state != POINT_STATE_UP)
                 MI_KB_DEBUG("slot: %d, point_state: %s",
                     slot_index, string_point_state[slots[slot_index].point_state]);
+            if (slots[slot_index].point_state == POINT_STATE_DOWN)
+                slots[slot_index].down_time = ktime_get();
 
             break;
 
@@ -477,6 +682,19 @@ int xiaomi_touchpad_edge_filter(char *buf)
             /* point up */
             if (slots[i].point_state == POINT_STATE_UP)
             {
+                s64 dur_ms = ktime_to_ms(ktime_sub(ktime_get(), slots[i].down_time));
+
+                spin_lock(&pdata->touch_time_lock);
+                pdata->total_touch_time_ms += dur_ms;
+                spin_unlock(&pdata->touch_time_lock);
+
+                spin_lock(&pdata->stats_lock);
+                if (dur_ms <= 200)
+                    pdata->stat_short_click++;
+                else
+                    pdata->stat_long_click++;
+                spin_unlock(&pdata->stats_lock);
+
                 clear_slot_except_point(&slots[i]);
                 slots[i].slot_state = SLOT_STATE_RELEASE;
                 slots[i].slot_info_need_report = 1;
@@ -512,6 +730,9 @@ int xiaomi_touchpad_edge_filter(char *buf)
                 if (slots[i].point_should_delete_count >= param->shield_frame_count_limit)
                 {
                     slots[i].slot_state = SLOT_STATE_EDGE_SHIELD;
+                    spin_lock(&pdata->stats_lock);
+                    pdata->stat_edge_shield++;
+                    spin_unlock(&pdata->stats_lock);
                     MI_KB_DEBUG("slot: %d, slot_state: %s, should shield", i, string_slot_state[slots[i].slot_state]);
                     break;
                 }

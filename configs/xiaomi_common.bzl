@@ -47,4 +47,5 @@ xiaomi_shuntian_config = {
     "CONFIG_KEYBOARD_XIAOMI_SHUNTIAN": "m",
     "CONFIG_SIDE_FINGERPRINT": "y",
     "CONFIG_XIAOMI_HALL_KEY": "m",
+    "CONFIG_XIAOMI_QMI_CLIENT_KERNEL_SHUNTIAN": "m",
 }

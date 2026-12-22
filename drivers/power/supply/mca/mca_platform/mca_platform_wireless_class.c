@@ -1229,6 +1229,18 @@ int platform_class_update_tx_magnetic_case_status(unsigned int role)
 }
 EXPORT_SYMBOL(platform_class_update_tx_magnetic_case_status);
 
+int platform_class_wireless_get_detected_freq(unsigned int role, int *freq)
+{
+	struct platform_wireless_class_ops_data *temp_data =
+		platform_wireless_class_get_ic_ops(role);
+
+	if (platform_wireless_ops_invalid(temp_data, wls_get_detected_freq))
+		return -EOPNOTSUPP;
+
+	return temp_data->ops->wls_get_detected_freq(freq, temp_data->data);
+}
+EXPORT_SYMBOL(platform_class_wireless_get_detected_freq);
+
 static int
 platform_wireless_dev_parse_dt(struct platform_wireless_dev *wireless)
 {

@@ -838,6 +838,25 @@ static int mca_wireless_quick_charge_process_event(int event, int value,
 		mca_log_info("thermal_phone_flag: %d\n", value);
 		info->thermal_phone_flag = value;
 		break;
+	case MCA_EVENT_WIRELESS_CAMERA_STS:
+		info->camera_sts = value;
+		if (info->proc_data.enable_quickchg && info->camera_sts &&
+		    info->proc_data.magnet_limit) {
+			mca_log_info(
+				"magnet tx with camera, stop quick charge %d\n",
+				value);
+			cancel_delayed_work_sync(&info->monitor_work);
+			mca_wireless_quick_charge_stop_charging(info);
+		}
+		break;
+	case MCA_EVENT_WIRELESS_DYNAMIC_CP_SWITCH:
+		if (info->proc_data.enable_quickchg) {
+			mca_log_err(
+				"dynamic cp switching, stop quick charge\n");
+			cancel_delayed_work_sync(&info->monitor_work);
+			mca_wireless_quick_charge_stop_charging(info);
+		}
+		break;
 	default:
 		break;
 	}

@@ -1781,6 +1781,19 @@ static int nuvolta_1671_download_fw_from_bin(void *data)
 	return ret;
 }
 
+static int nuvolta_1671_get_detected_freq_khz(int *freq, void *data)
+{
+	struct nuvolta_1671_chg *chip = (struct nuvolta_1671_chg *)data;
+	int raw_freq = 0;
+	int ret;
+
+	ret = rx1671_read_buffer(chip, (u8 *)&raw_freq, NU1671_REG_FREQ,
+				 sizeof(raw_freq));
+	*freq = raw_freq / 1000;
+	mca_log_info("freq_khz: %d\n", *freq);
+	return ret;
+}
+
 static struct platform_class_wireless_ops nuvolta_1671_wls_ops = {
 	.wls_enable_reverse_chg = nuvolta_1671_enable_reverse_chg,
 	.wls_is_present = nuvolta_1671_is_present,
@@ -1843,6 +1856,7 @@ static struct platform_class_wireless_ops nuvolta_1671_wls_ops = {
 	.wls_get_trx_isense = nuvolta_1671_get_trx_isense,
 	.wls_get_trx_vrect = nuvolta_1671_get_trx_vrect,
 	.wls_set_cp_mode = nuvolta_1671_set_cp_mode,
+	.wls_get_detected_freq = nuvolta_1671_get_detected_freq_khz,
 };
 
 static const struct int_map_t rtx_irq_map[] = {

@@ -77,6 +77,10 @@
 
 #define SUPER_TX_FREQUENCY_MIN_KHZ 116
 #define SUPER_TX_FREQUENCY_MAX_KHZ 141
+#define SUPER_TX_FIXED_FREQ_MIN_KHZ 115
+#define SUPER_TX_FIXED_FREQ_MAX_KHZ 148
+#define SUPER_TX_FIXED_FREQ_RESTORE 0xff
+#define CAMERA_WA_MAX_NUM 4
 
 #define UUID_PARA_MAX_GROUP 18
 
@@ -193,6 +197,13 @@ enum WLS_FORWARD_CHARGER_MODE {
 	FORWARD_4_1_CHARGER_MODE = 4,
 };
 
+enum mca_wls_dynamic_cp_state {
+	WLS_DYNAMIC_CP_STATE_INIT = 0,
+	WLS_DYNAMIC_CP_STATE_2_1 = 1,
+	WLS_DYNAMIC_CP_STATE_SWITCH_4TO2 = 2,
+	WLS_DYNAMIC_CP_STATE_4_1 = 3,
+};
+
 enum mca_wireless_basic_chg_mode {
 	CHG_MODE_DIV2 = 0,
 	CHG_MODE_DIV4,
@@ -254,6 +265,7 @@ enum mca_basic_chg_attr_list {
 	MCA_BASIC_CHG_WLS_LOW_INDUCTANCE_OFFSET,
 	MCA_BASIC_CHG_WLS_SET_RX_SLEEP,
 	MCA_BASIC_CHG_WLS_AUDIO_PHONE_STS,
+	MCA_BASIC_CHG_WLS_CAMERA_STS,
 };
 
 struct wireless_compatible_info {
@@ -321,6 +333,7 @@ typedef enum trans_data_flag {
 	TRANS_DATA_FLAG_FAN_SPEED,
 	TRANS_DATA_FLAG_VOUT_RANGE,
 	TRANS_DATA_FLAG_FREQUENCE,
+	TRANS_DATA_FLAG_FIXED_FREQUENCE,
 } TRANS_DATA_FLAG;
 
 struct trans_data_lis_node {
@@ -375,6 +388,8 @@ struct strategy_basic_wireless_proc_data {
 	int ibat_ma;
 	int tx_frequency;
 	int tx_voltage;
+	int dynamic_cp_state;
+	bool camera_freq_fixed;
 
 	struct wls_adapter_power_cap wireless_power;
 };
@@ -438,6 +453,13 @@ struct strategy_wireless_dev {
 	u8 tx_q1[ADAPTER_TYPE_MAX];
 	int tx_q2[ADAPTER_TYPE_MAX];
 	int rx_max_iout[CHG_MODE_MAX];
+	int support_dynamic_cp;
+	int dynamic_cp_uuid;
+	int dynamic_cp_min_tx_adapter;
+	int dynamic_cp_4to2_threshold;
+	int dynamic_cp_2_1_max_fcc;
+	int camera_wa_affected_tx_uuid[CAMERA_WA_MAX_NUM];
+	int camera_wa_target_freq[CAMERA_WA_MAX_NUM];
 
 	struct adapter_cmd_type_info cmd_type_info[ADAPTER_CMD_TYPE_MAX];
 	struct uuid_adapter_info uuid_adapter_info[UUID_PARA_MAX_GROUP];
@@ -465,6 +487,7 @@ struct strategy_wireless_dev {
 	struct delayed_work change_cp_mode_work;
 	struct delayed_work get_adapter_work;
 	struct delayed_work base_flip_sw_cv_work;
+	struct delayed_work camera_sts_handle_work;
 
 	bool wl_irq_running;
 	bool changing_cp_mode;
@@ -488,6 +511,7 @@ struct strategy_wireless_dev {
 	int quiet_sts;
 	bool mutex_lock_sts;
 	int audio_phone_sts;
+	int camera_sts;
 	int phone_icl;
 	int offstd_phone_icl;
 	int phone_vol;

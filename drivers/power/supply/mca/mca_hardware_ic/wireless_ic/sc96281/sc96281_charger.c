@@ -2856,6 +2856,18 @@ static int sc96281_set_tx_cust_operation(void *data)
 	return 0;
 }
 
+static int sc96281_get_detected_freq_khz(int *freq, void *data)
+{
+	struct sc96281 *sc = (struct sc96281 *)data;
+	u16 raw_freq = 0;
+	int ret;
+
+	ret = read_cust(sc, cust_rx.power_freq, &raw_freq);
+	*freq = raw_freq / 10;
+	mca_log_info("freq_khz: %d\n", *freq);
+	return ret;
+}
+
 static struct platform_class_wireless_ops sc96281_wls_ops = {
 	.wls_enable_reverse_chg = sc96281_enable_reverse_chg,
 	.wls_is_present = sc96281_is_present,
@@ -2921,6 +2933,7 @@ static struct platform_class_wireless_ops sc96281_wls_ops = {
 	.wls_enable_vsys_ctrl = sc96281_enable_vsys_ctrl,
 	.wls_get_trx_isense = sc96281_get_trx_isense,
 	.wls_get_trx_vrect = sc96281_get_trx_vrect,
+	.wls_get_detected_freq = sc96281_get_detected_freq_khz,
     .wls_get_phone_case_category = sc96281_get_phone_case_category,
     .wls_set_phone_case_category = sc96281_set_phone_case_category,
 };

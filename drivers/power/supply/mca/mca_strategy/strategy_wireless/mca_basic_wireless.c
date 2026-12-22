@@ -337,6 +337,52 @@ int strategy_class_wireless_ops_get_wls_type(int *wls_type)
 }
 EXPORT_SYMBOL(strategy_class_wireless_ops_get_wls_type);
 
+static bool strategy_wireless_is_dynamic_cp_supported(
+	struct strategy_wireless_dev *info)
+{
+	if (!info || !info->support_dynamic_cp)
+		return false;
+	if (info->proc_data.uuid_value != info->dynamic_cp_uuid)
+		return false;
+	if (info->proc_data.adapter_type < info->dynamic_cp_min_tx_adapter)
+		return false;
+	return true;
+}
+
+static void strategy_wireless_get_dynamic_cp_mode(
+	struct strategy_wireless_dev *info, int *cp_charger_mode)
+{
+	int sw_qc_fcc, sw_thermal_fcc, fcc = 0;
+
+	switch (info->proc_data.dynamic_cp_state) {
+	case WLS_DYNAMIC_CP_STATE_2_1:
+	case WLS_DYNAMIC_CP_STATE_SWITCH_4TO2:
+		*cp_charger_mode = FORWARD_2_1_CHARGER_MODE;
+		break;
+	case WLS_DYNAMIC_CP_STATE_INIT:
+	case WLS_DYNAMIC_CP_STATE_4_1:
+		sw_qc_fcc = mca_get_effective_result(info->sw_qc_ichg_voter);
+		sw_thermal_fcc =
+			mca_get_effective_result(info->sw_thermal_ichg_voter);
+		fcc = min(sw_qc_fcc, sw_thermal_fcc);
+		if (fcc <= info->dynamic_cp_4to2_threshold)
+			*cp_charger_mode = FORWARD_2_1_CHARGER_MODE;
+		else
+			*cp_charger_mode = FORWARD_4_1_CHARGER_MODE;
+		break;
+	default:
+		break;
+	}
+
+	mca_log_info("dynamic_cp_state: %d, fcc: %d, dynamic_cp_mode: %d\n",
+		     info->proc_data.dynamic_cp_state, fcc, *cp_charger_mode);
+
+	if (*cp_charger_mode == FORWARD_2_1_CHARGER_MODE)
+		info->proc_data.dynamic_cp_state = WLS_DYNAMIC_CP_STATE_2_1;
+	else
+		info->proc_data.dynamic_cp_state = WLS_DYNAMIC_CP_STATE_4_1;
+}
+
 int strategy_class_wireless_ops_get_adapter_charger_mode(int *cp_charger_mode)
 {
 	struct strategy_wireless_dev *info = g_basic_wls_info;
@@ -346,6 +392,13 @@ int strategy_class_wireless_ops_get_adapter_charger_mode(int *cp_charger_mode)
 		return -1;
 
 	num = strategy_wireless_get_compatible_info(info);
+	if (strategy_wireless_is_dynamic_cp_supported(info)) {
+		strategy_wireless_get_dynamic_cp_mode(info, cp_charger_mode);
+		info->proc_data.forward_charger_mode = *cp_charger_mode;
+		mca_log_info("forward_charger_mode = %d\n",
+			     info->proc_data.forward_charger_mode);
+		return 0;
+	}
 	if (info->project_vendor == WLS_CHIP_VENDOR_FUDA1661 ||
 	    info->project_vendor == WLS_CHIP_VENDOR_SC96281) {
 		switch (info->proc_data.adapter_type) {
@@ -597,6 +650,20 @@ strategy_wireless_audio_phone_icl_setting(struct strategy_wireless_dev *info,
 		mca_vote(info->input_limit_voter, "xm_wls_phone", true, mA);
 	else
 		mca_vote(info->input_limit_voter, "xm_wls_phone", false, 0);
+}
+
+static void strategy_wireless_dynamic_cp_fcc_setting(
+	struct strategy_wireless_dev *info, bool en, int mA)
+{
+	mca_log_info("en: %d, ma: %u\n", en, mA);
+
+	if (en) {
+		mca_vote(info->charge_limit_voter, "wls_dynamic_cp", true, mA);
+		mca_vote(info->sw_qc_ichg_voter, "wls_dynamic_cp", true, mA);
+	} else {
+		mca_vote(info->charge_limit_voter, "wls_dynamic_cp", false, 0);
+		mca_vote(info->sw_qc_ichg_voter, "wls_dynamic_cp", false, 0);
+	}
 }
 
 static void
@@ -1281,6 +1348,28 @@ strategy_wireless_update_soc_to_tx(struct strategy_wireless_dev *info)
 	schedule_delayed_work(&info->mutex_unlock_work, msecs_to_jiffies(2000));
 }
 
+static void strategy_wireless_get_camera_sts_vout_iwls(
+	struct strategy_wireless_dev *info, int *vout, int *iwls)
+{
+	int i;
+
+	if (!info->camera_sts || !info->proc_data.fc_done ||
+	    !info->proc_data.uuid_value)
+		return;
+
+	for (i = 0; i < CAMERA_WA_MAX_NUM; i++) {
+		if (info->camera_wa_affected_tx_uuid[i] &&
+		    info->proc_data.uuid_value ==
+			    info->camera_wa_affected_tx_uuid[i]) {
+			*vout = 5000;
+			*iwls = 100;
+			mca_log_info("camera sts: %d, vout: %d, iwls: %d\n",
+				     info->camera_sts, *vout, *iwls);
+			return;
+		}
+	}
+}
+
 static void
 strategy_wireless_get_target_vout_iwls(struct strategy_wireless_dev *info)
 {
@@ -1362,6 +1451,20 @@ strategy_wireless_get_target_vout_iwls(struct strategy_wireless_dev *info)
 
 	mca_log_info("initial target vout: %u, target iwls: %u\n",
 		     info->proc_data.target_vout, info->proc_data.target_iwls);
+	{
+		int cam_vout = info->proc_data.target_vout;
+		int cam_iwls = info->proc_data.target_iwls;
+
+		strategy_wireless_get_camera_sts_vout_iwls(info, &cam_vout,
+							   &cam_iwls);
+		info->proc_data.target_vout =
+			min(info->proc_data.target_vout, cam_vout);
+		info->proc_data.target_iwls =
+			min(info->proc_data.target_iwls, cam_iwls);
+		mca_log_info("target vout: %u, target iwls: %u\n",
+			     info->proc_data.target_vout,
+			     info->proc_data.target_iwls);
+	}
 }
 
 static int strategy_wireless_get_chgr_stage(struct strategy_wireless_dev *info,
@@ -1460,6 +1563,40 @@ strategy_wireless_send_frequency_request(struct strategy_wireless_dev *info,
 		WIRELESS_ROLE_MASTER, send_value, ARRAY_SIZE(send_value));
 	mca_log_info("%d\n", frequence_khz);
 	schedule_delayed_work(&info->mutex_unlock_work, msecs_to_jiffies(2000));
+
+	return ret;
+}
+
+static int
+strategy_wireless_send_fixed_freq_request(struct strategy_wireless_dev *info,
+					  u8 freq_khz)
+{
+	u8 send_value[5] = { 0x00, 0x38, 0x10, 0x00, 0x00 };
+	int ret = 0;
+
+	if (!info->online)
+		return -1;
+
+	if (freq_khz != SUPER_TX_FIXED_FREQ_RESTORE &&
+	    (freq_khz < SUPER_TX_FIXED_FREQ_MIN_KHZ ||
+	     freq_khz > SUPER_TX_FIXED_FREQ_MAX_KHZ)) {
+		mca_log_info("invalid frequency: %d\n", freq_khz);
+		return -EINVAL;
+	}
+
+	info->mutex_lock_sts = true;
+	if (freq_khz == SUPER_TX_FIXED_FREQ_RESTORE) {
+		send_value[3] = 0xff;
+		send_value[4] = 0xff;
+	} else {
+		send_value[4] = freq_khz;
+	}
+
+	mca_log_info("sending fixed frequency: %d\n", freq_khz);
+	ret = platform_class_wireless_send_transparent_data(
+		WIRELESS_ROLE_MASTER, send_value, ARRAY_SIZE(send_value));
+	msleep(500);
+	schedule_delayed_work(&info->mutex_unlock_work, msecs_to_jiffies(1500));
 
 	return ret;
 }
@@ -2411,6 +2548,7 @@ static void strategy_wireless_power_good_off(struct strategy_wireless_dev *info)
 	wake_up_interruptible(&info->wait_que);
 
 	cancel_delayed_work_sync(&info->trans_data_work);
+	cancel_delayed_work_sync(&info->camera_sts_handle_work);
 	cancel_delayed_work_sync(&info->max_power_control_work);
 	cancel_delayed_work_sync(&info->monitor_work);
 	cancel_delayed_work_sync(&info->update_wireless_thermal_work);
@@ -2443,6 +2581,14 @@ static void strategy_wireless_power_good_off(struct strategy_wireless_dev *info)
 	strategy_wireless_otp_fcc_setting(info, false, 0);
 	strategy_wireless_soc_fcc_setting(info, false, 0);
 	strategy_wireless_soc_icl_setting(info, false, 0);
+	strategy_wireless_dynamic_cp_fcc_setting(info, false, 0);
+	if (info->proc_data.camera_freq_fixed) {
+		struct mca_votable *qcchg_disable_voter =
+			mca_find_votable("wls_quick_chg_disable");
+
+		if (qcchg_disable_voter)
+			mca_vote(qcchg_disable_voter, "camera_sts", false, 0);
+	}
 	strategy_wireless_67w_fcc_setting(info, false, 0);
 	strategy_wireless_67w_icl_setting(info, false, 0);
 	strategy_wireless_qvalue_fcc_setting(info, false, 0);
@@ -2465,6 +2611,111 @@ strategy_wireless_process_online_change(int value,
 		strategy_wireless_power_good_on(info);
 	else
 		strategy_wireless_power_good_off(info);
+}
+
+static void
+strategy_wireless_camera_sts_handle_work(struct work_struct *work)
+{
+	struct strategy_wireless_dev *info =
+		container_of(work, struct strategy_wireless_dev,
+			     camera_sts_handle_work.work);
+	static int old_freq;
+	struct mca_votable *qcchg_disable_voter;
+	int i, cur_freq = 0, target_freq = 0, ret;
+
+	qcchg_disable_voter = mca_find_votable("wls_quick_chg_disable");
+	if (!info->online) {
+		mca_log_err("offline, no ops\n");
+		return;
+	}
+	if (!info->proc_data.fc_done) {
+		mca_log_err("fc not done, check later\n");
+		schedule_delayed_work(&info->camera_sts_handle_work,
+				      msecs_to_jiffies(1500));
+		return;
+	}
+
+	for (i = 0; i < CAMERA_WA_MAX_NUM; i++) {
+		if (info->proc_data.uuid_value &&
+		    info->camera_wa_affected_tx_uuid[i] &&
+		    info->proc_data.uuid_value ==
+			    info->camera_wa_affected_tx_uuid[i] &&
+		    info->camera_wa_target_freq[i])
+			break;
+	}
+	if (i == CAMERA_WA_MAX_NUM) {
+		mca_log_err("not camera affected tx, no ops\n");
+		return;
+	}
+	if (!qcchg_disable_voter) {
+		mca_log_err("qcchg_disable_voter not found!\n");
+		return;
+	}
+
+	if (info->camera_sts) {
+		if (!info->proc_data.camera_freq_fixed) {
+			target_freq = info->camera_wa_target_freq[i];
+			mca_log_err("camera on, fix wls freq to: %d\n",
+				    target_freq);
+			mca_vote(qcchg_disable_voter, "camera_sts", true, 1);
+			ret = platform_class_wireless_get_detected_freq(
+				WIRELESS_ROLE_MASTER, &cur_freq);
+			old_freq = cur_freq;
+			if (!ret && cur_freq >= SUPER_TX_FIXED_FREQ_MIN_KHZ &&
+			    cur_freq <= SUPER_TX_FIXED_FREQ_MAX_KHZ) {
+				while (cur_freq - 4 > target_freq) {
+					cur_freq -= 4;
+					strategy_wireless_add_trans_task_to_queue(
+						info,
+						TRANS_DATA_FLAG_FIXED_FREQUENCE,
+						cur_freq);
+				}
+				while (cur_freq + 4 < target_freq) {
+					cur_freq += 4;
+					strategy_wireless_add_trans_task_to_queue(
+						info,
+						TRANS_DATA_FLAG_FIXED_FREQUENCE,
+						cur_freq);
+				}
+			}
+			strategy_wireless_add_trans_task_to_queue(
+				info, TRANS_DATA_FLAG_FIXED_FREQUENCE,
+				target_freq);
+			info->proc_data.camera_freq_fixed = true;
+		}
+	} else if (info->proc_data.camera_freq_fixed) {
+		mca_log_err("camera off, restore wls freq to: %d\n", old_freq);
+		ret = platform_class_wireless_get_detected_freq(
+			WIRELESS_ROLE_MASTER, &cur_freq);
+		if (!ret && cur_freq >= SUPER_TX_FIXED_FREQ_MIN_KHZ &&
+		    cur_freq <= SUPER_TX_FIXED_FREQ_MAX_KHZ &&
+		    old_freq >= SUPER_TX_FIXED_FREQ_MIN_KHZ &&
+		    old_freq <= SUPER_TX_FIXED_FREQ_MAX_KHZ) {
+			while (cur_freq - 4 > old_freq) {
+				cur_freq -= 4;
+				strategy_wireless_add_trans_task_to_queue(
+					info, TRANS_DATA_FLAG_FIXED_FREQUENCE,
+					cur_freq);
+			}
+			while (cur_freq + 4 < old_freq) {
+				cur_freq += 4;
+				strategy_wireless_add_trans_task_to_queue(
+					info, TRANS_DATA_FLAG_FIXED_FREQUENCE,
+					cur_freq);
+			}
+			strategy_wireless_add_trans_task_to_queue(
+				info, TRANS_DATA_FLAG_FIXED_FREQUENCE,
+				old_freq);
+		}
+		strategy_wireless_add_trans_task_to_queue(
+			info, TRANS_DATA_FLAG_FIXED_FREQUENCE,
+			SUPER_TX_FIXED_FREQ_RESTORE);
+		mca_vote(qcchg_disable_voter, "camera_sts", false, 0);
+		info->proc_data.camera_freq_fixed = false;
+	}
+
+	if ((bool)info->camera_sts != info->proc_data.camera_freq_fixed)
+		schedule_delayed_work(&info->camera_sts_handle_work, 0);
 }
 
 static void strategy_wireless_chg_handler(struct strategy_wireless_dev *info)
@@ -2705,6 +2956,9 @@ static void strategy_wireless_chg_handler(struct strategy_wireless_dev *info)
 				&info->update_wireless_thermal_work,
 				msecs_to_jiffies(0));
 			info->proc_data.fc_done = true;
+			if (info->camera_sts)
+				schedule_delayed_work(
+					&info->camera_sts_handle_work, 0);
 			if (info->support_hall &&
 			    info->proc_data.magnetic_case_flag)
 				strategy_wireless_phone_sts_change(info);
@@ -2793,6 +3047,9 @@ static void strategy_wireless_chg_handler(struct strategy_wireless_dev *info)
 		    info->proc_data.set_fastcharge_vout_cnt >=
 			    FAST_CHARGE_RETRY_MAX_CNT) {
 			info->proc_data.fc_done = true;
+			if (info->camera_sts)
+				schedule_delayed_work(
+					&info->camera_sts_handle_work, 0);
 			if (info->support_hall &&
 			    info->proc_data.magnetic_case_flag)
 				strategy_wireless_phone_sts_change(info);
@@ -3538,8 +3795,30 @@ static void strategy_wireless_monitor_work(struct work_struct *work)
 	(void)mca_strategy_func_get_status(STRATEGY_FUNC_TYPE_QUICK_WIRELESS,
 					   STRATEGY_STATUS_TYPE_QC_CHARGE_STS,
 					   &quick_charge_status);
-	if (quick_charge_status == MCA_QUICK_CHG_STS_CHARGING)
+	if (quick_charge_status == MCA_QUICK_CHG_STS_CHARGING) {
+		if (strategy_wireless_is_dynamic_cp_supported(info) &&
+		    info->proc_data.forward_charger_mode ==
+			    FORWARD_4_1_CHARGER_MODE) {
+			int qc_ibat_max = 0;
+
+			mca_strategy_func_get_status(
+				STRATEGY_FUNC_TYPE_QUICK_WIRELESS,
+				STRATEGY_STATUS_TYPE_QC_IBAT_MAX,
+				&qc_ibat_max);
+			if (qc_ibat_max <= info->dynamic_cp_4to2_threshold) {
+				info->proc_data.dynamic_cp_state =
+					WLS_DYNAMIC_CP_STATE_SWITCH_4TO2;
+				mca_strategy_func_process(
+					STRATEGY_FUNC_TYPE_QUICK_WIRELESS,
+					MCA_EVENT_WIRELESS_DYNAMIC_CP_SWITCH,
+					0);
+				strategy_wireless_dynamic_cp_fcc_setting(
+					info, true,
+					info->dynamic_cp_2_1_max_fcc);
+			}
+		}
 		goto out;
+	}
 
 	//WA: slove pmic adnormal status
 	input_suspend = mca_get_effective_result(info->wls_input_suspend_voter);
@@ -4056,6 +4335,10 @@ strategy_wireless_process_trans_func(struct strategy_wireless_dev *info,
 		mca_log_info("trans data value: %d\n", node->value);
 		strategy_wireless_send_frequency_request(info, node->value);
 		break;
+	case TRANS_DATA_FLAG_FIXED_FREQUENCE:
+		mca_log_info("trans data value: %d\n", node->value);
+		strategy_wireless_send_fixed_freq_request(info, node->value);
+		break;
 	default:
 		mca_log_err("not support this type\n");
 		break;
@@ -4454,6 +4737,31 @@ static int strategy_wireless_parse_dt(struct strategy_wireless_dev *info)
 	(void)mca_parse_dts_u32(node, "ffc_temp_high", &info->ffc_temp_high,
 				ALLOW_FFC_TEMP_HIGH_THR);
 	(void)mca_parse_dts_u32(node, "support-hall", &info->support_hall, 0);
+	(void)mca_parse_dts_u32(node, "support-dynamic-cp",
+				&info->support_dynamic_cp, 0);
+	if (info->support_dynamic_cp) {
+		(void)mca_parse_dts_u32(node, "dynamic-cp-uuid",
+					&info->dynamic_cp_uuid, 0);
+		(void)mca_parse_dts_u32(node, "dynamic-cp-min-tx-adapter",
+					&info->dynamic_cp_min_tx_adapter, 0);
+		(void)mca_parse_dts_u32(node, "dynamic-cp-4to2-threshold",
+					&info->dynamic_cp_4to2_threshold, 0);
+		(void)mca_parse_dts_u32(node, "dynamic-cp-2-1-max-fcc",
+					&info->dynamic_cp_2_1_max_fcc, 9200);
+	}
+	{
+		u32 cam_idata[CAMERA_WA_MAX_NUM] = { 0 };
+
+		if (!mca_parse_dts_u32_array(node, "camera-wa-affected-tx-uuid",
+					     cam_idata, CAMERA_WA_MAX_NUM))
+			memcpy(info->camera_wa_affected_tx_uuid, cam_idata,
+			       sizeof(info->camera_wa_affected_tx_uuid));
+		memset(cam_idata, 0, sizeof(cam_idata));
+		if (!mca_parse_dts_u32_array(node, "camera-wa-target-freq",
+					     cam_idata, CAMERA_WA_MAX_NUM))
+			memcpy(info->camera_wa_target_freq, cam_idata,
+			       sizeof(info->camera_wa_target_freq));
+	}
 	(void)mca_parse_dts_u32(node, "pmic_fv_compensation",
 				&info->pmic_fv_compensation, 0);
 	ret = mca_parse_dts_u32_array(node, "rx_max_iout", idata, CHG_MODE_MAX);
@@ -4581,6 +4889,8 @@ static struct mca_sysfs_attr_info strategy_wireless_sysfs_field_tbl[] = {
 			  MCA_BASIC_CHG_WLS_SET_RX_SLEEP, set_rx_sleep),
 	mca_sysfs_attr_rw(strategy_wireless_sysfs, 0664,
 			  MCA_BASIC_CHG_WLS_AUDIO_PHONE_STS, audio_phone_sts),
+	mca_sysfs_attr_rw(strategy_wireless_sysfs, 0664,
+			  MCA_BASIC_CHG_WLS_CAMERA_STS, camera_sts),
 };
 
 #define MCA_BASIC_CHG_ATTRS_SIZE ARRAY_SIZE(strategy_wireless_sysfs_field_tbl)
@@ -4636,6 +4946,9 @@ static ssize_t strategy_wireless_sysfs_show(struct device *dev,
 	case MCA_BASIC_CHG_WLS_AUDIO_PHONE_STS:
 		len = snprintf(buf, PAGE_SIZE, "%d\n", info->audio_phone_sts);
 		break;
+	case MCA_BASIC_CHG_WLS_CAMERA_STS:
+		len = snprintf(buf, PAGE_SIZE, "%d\n", info->camera_sts);
+		break;
 	default:
 		len = 0;
 		break;
@@ -4683,6 +4996,15 @@ static ssize_t strategy_wireless_sysfs_store(struct device *dev,
 		if (info->support_hall && info->proc_data.magnetic_case_flag &&
 		    info->proc_data.fc_done)
 			strategy_wireless_phone_sts_change(info);
+		break;
+	case MCA_BASIC_CHG_WLS_CAMERA_STS:
+		(void)sscanf(buf, "%d", &info->camera_sts);
+		mca_log_info("set camera status:%d", info->camera_sts);
+		mca_strategy_func_process(STRATEGY_FUNC_TYPE_QUICK_WIRELESS,
+					  MCA_EVENT_WIRELESS_CAMERA_STS,
+					  info->camera_sts);
+		schedule_delayed_work(&info->camera_sts_handle_work,
+				      msecs_to_jiffies(1000));
 		break;
 	default:
 		break;
@@ -4759,6 +5081,8 @@ static void strategy_wireless_init_work(struct strategy_wireless_dev *info)
 			  strategy_wireless_get_adapter_work);
 	INIT_DELAYED_WORK(&info->change_cp_mode_work,
 			  strategy_wireless_change_cp_mode_workfunc);
+	INIT_DELAYED_WORK(&info->camera_sts_handle_work,
+			  strategy_wireless_camera_sts_handle_work);
 }
 
 static int strategy_wireless_init_voter(struct strategy_wireless_dev *info)
@@ -5001,6 +5325,7 @@ static void basic_wireless_class_remove(struct platform_device *pdev)
 	struct strategy_wireless_dev *info = platform_get_drvdata(pdev);
 
 	strategy_wireless_stop_irq_worker(info);
+	cancel_delayed_work_sync(&info->camera_sts_handle_work);
 	strategy_wireless_remove_group(&pdev->dev);
 }
 

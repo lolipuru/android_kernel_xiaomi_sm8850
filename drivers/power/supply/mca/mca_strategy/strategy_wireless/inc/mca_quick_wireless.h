@@ -399,6 +399,7 @@ struct mca_wireless_quick_charge_info {
 	bool charge_abnormal;
 	bool soc_limit_enable;
 	int audio_phone_sts;
+	int camera_sts;
 	int thermal_phone_flag;
 };
 
